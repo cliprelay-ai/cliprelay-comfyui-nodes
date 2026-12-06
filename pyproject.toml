@@ -1,0 +1,9 @@
+[project]
+name = "cliprelay-comfyui-nodes"
+version = "0.1.0"
+description = "ClipRelay image, video and chat nodes for ComfyUI"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.28"]
+
+[project.urls]
+Repository = "https://github.com/cliprelay-ai/cliprelay-comfyui-nodes"

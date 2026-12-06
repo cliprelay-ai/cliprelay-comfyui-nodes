@@ -1,0 +1,2 @@
+# PyTorch, NumPy and Pillow are provided by ComfyUI.
+requests>=2.28
