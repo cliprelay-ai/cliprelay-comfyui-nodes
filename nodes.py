@@ -15,6 +15,7 @@ import torch
 DEFAULT = "https://cliprelayai.com/v1"
 VIDEO = {
     "seedance-2.5": (4, 30, ("480p", "720p", "1080p", "4k")),
+    "happywan": (2, 45, ("480p", "720p", "1080p")),
     "kling-4.0": (3, 15, ("720p", "1080p")),
     "wan-3.0": (2, 30, ("480p", "720p", "1080p")),
 }
@@ -90,7 +91,7 @@ class ClipRelayImageGenerate:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return inputs(dict(model=(["seedream-5.5", "nano-banana-pro"],),
+        return inputs(dict(model=(["seedream-5.5", "nano-banana-pro", "gpt-image-2.6"],),
                            prompt=string(multiline=True), aspect_ratio=string("1:1"),
                            resolution=(["1k", "2k", "4k"],)), model_override=string())
 
@@ -156,7 +157,7 @@ class ClipRelayVideoGenerate:
     def INPUT_TYPES(cls):
         return inputs(dict(model=(list(VIDEO),), prompt=string(multiline=True),
                            aspect_ratio=string("16:9"), resolution=(["720p", "480p", "1080p", "4k"],),
-                           duration=("INT", {"default": 5, "min": 2, "max": 30})),
+                           duration=("INT", {"default": 5, "min": 2, "max": 45})),
                       first_frame=("IMAGE",), resume_task_id=string(),
                       timeout_seconds=("INT", {"default": 900, "min": 10, "max": 7200}))
 

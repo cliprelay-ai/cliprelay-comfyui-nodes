@@ -165,3 +165,20 @@ class Nodes(unittest.TestCase):
             self.video()
         self.assertNotIn(KEY, str(exc.exception))
         self.assertEqual(self.api.call_count, 1)
+
+    def test_happywan_45s_and_gpt_image_2_6(self):
+        video_inputs = n.ClipRelayVideoGenerate.INPUT_TYPES()["required"]
+        self.assertIn("happywan", video_inputs["model"][0])
+        self.assertEqual(video_inputs["duration"][1]["max"], 45)
+        image_inputs = n.ClipRelayImageGenerate.INPUT_TYPES()["required"]
+        self.assertIn("gpt-image-2.6", image_inputs["model"][0])
+        self.api.side_effect = [
+            response(dict(task_id="hw45", status="completed", video_url="/v1/videos/hw45/content")),
+        ]
+        self.get.return_value = response(MP4)
+        path, _ = n.ClipRelayVideoGenerate().generate("happywan", "long shot", "16:9", "720p", 45)
+        self.assertEqual(Path(path).read_bytes(), MP4)
+        with self.assertRaises(ValueError):
+            n.ClipRelayVideoGenerate().generate("happywan", "too long", "16:9", "720p", 46)
+        with self.assertRaises(ValueError):
+            n.ClipRelayVideoGenerate().generate("happywan", "4k unsupported", "16:9", "4k", 10)
