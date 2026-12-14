@@ -96,8 +96,9 @@ class Nodes(unittest.TestCase):
 
     def test_chat(self):
         self.api.return_value = response({"choices": [{"message": {"content": "boat"}}]})
-        self.assertEqual(n.ClipRelayLLMChat().chat("llm", "idea", "expand", KEY+"2",
-                                                 "https://example.org/v1/"), ("boat",))
+        with patch.dict(os.environ, CLIPRELAY_BASE_URL="https://example.org/v1"):
+            self.assertEqual(n.ClipRelayLLMChat().chat("llm", "idea", "expand", KEY+"2",
+                                                     "https://example.org/v1/"), ("boat",))
         call = self.api.call_args
         self.assertEqual(call.args, ("POST", "https://example.org/v1/chat/completions"))
         self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer "+KEY+"2")
@@ -182,3 +183,45 @@ class Nodes(unittest.TestCase):
             n.ClipRelayVideoGenerate().generate("happywan", "too long", "16:9", "720p", 46)
         with self.assertRaises(ValueError):
             n.ClipRelayVideoGenerate().generate("happywan", "4k unsupported", "16:9", "4k", 10)
+
+    def test_base_url_allowlist_and_upload_protection(self):
+        # Workflow-chosen non-allowlisted base_url must be rejected even with an inline api_key,
+        # preventing SSRF and unauthorized first_frame image exfiltration.
+        for bad_url in ("https://evil.example/v1", "https://127.0.0.1/v1", "https://cliprelayai.com:8443/v1"):
+            with self.subTest(bad_url=bad_url), self.assertRaises(ValueError):
+                n.ClipRelayImageGenerate().generate("seedream-5.5", "boat", "1:1", "1k", api_key=KEY, base_url=bad_url)
+            with self.subTest(upload=bad_url), self.assertRaises(ValueError):
+                self.video(api_key=KEY, base_url=bad_url, first_frame=torch.ones((1, 3, 4, 3)))
+        self.api.assert_not_called()
+        self.get.assert_not_called()
+
+        # Official allow-listed host is permitted
+        self.api.return_value = response(dict(id="ok1", status="completed", video_url="/v1/videos/ok1/content"))
+        self.get.return_value = response(MP4)
+        path, url = self.video(api_key=KEY, base_url="https://api.cliprelayai.com/v1", first_frame=torch.ones((1, 3, 4, 3)))
+        self.assertEqual(Path(path).read_bytes(), MP4)
+        self.assertEqual(url, "https://api.cliprelayai.com/v1/videos/ok1/content")
+        self.assertEqual(self.api.call_args.args, ("POST", "https://api.cliprelayai.com/v1/video/generations"))
+        self.assertIs(self.get.call_args.kwargs["allow_redirects"], False)
+
+    def test_download_blocks_unlisted_host_and_redirects(self):
+        # Unlisted media host must be rejected before issuing requests.get
+        self.api.return_value = response({"data": [{"url": "https://127.0.0.1/secret.png"}]})
+        with self.assertRaises(RuntimeError):
+            n.ClipRelayImageGenerate().generate("seedream-5.5", "boat", "1:1", "1k")
+        self.get.assert_not_called()
+
+        self.api.return_value = response(dict(id="vid1", status="completed", video_url="https://evil.example/out.mp4"))
+        with self.assertRaises(RuntimeError):
+            self.video()
+        self.get.assert_not_called()
+
+        # Redirects (3xx) must never be followed
+        redir = response(b"", 302)
+        redir.headers["Location"] = "http://127.0.0.1:8188/internal"
+        self.api.return_value = response(dict(id="vid2", status="completed", video_url="/v1/videos/vid2/content"))
+        self.get.return_value = redir
+        with self.assertRaises(RuntimeError):
+            self.video()
+        self.assertIs(self.get.call_args.kwargs["allow_redirects"], False)
+        self.assertEqual(self.get.call_count, 1)

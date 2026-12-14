@@ -13,6 +13,7 @@ import requests
 import torch
 
 DEFAULT = "https://cliprelayai.com/v1"
+ALLOWED_HOSTS = frozenset({"cliprelayai.com", "www.cliprelayai.com", "api.cliprelayai.com"})
 VIDEO = {
     "seedance-2.5": (4, 30, ("480p", "720p", "1080p", "4k")),
     "happywan": (2, 45, ("480p", "720p", "1080p")),
@@ -21,12 +22,24 @@ VIDEO = {
 }
 
 
-def connect(api_key, base_url):
-    trusted = (os.getenv("CLIPRELAY_BASE_URL") or DEFAULT).strip().rstrip("/")
-    base = base_url.strip().rstrip("/") or trusted
-    u = urlsplit(base)
-    if u.scheme != "https" or not u.hostname or u.username or u.query or u.fragment:
+def _parse_https_base(raw_url):
+    u = urlsplit(raw_url)
+    if u.scheme != "https" or not u.hostname or u.username or u.password or u.query or u.fragment:
         raise ValueError("Use an HTTPS API base URL without credentials or query.")
+    return u
+
+
+def connect(api_key, base_url):
+    env_base = os.getenv("CLIPRELAY_BASE_URL", "").strip().rstrip("/")
+    if env_base:
+        _parse_https_base(env_base)
+    trusted = env_base or DEFAULT
+    base = base_url.strip().rstrip("/") or trusted
+    u = _parse_https_base(base)
+    is_env_base = bool(env_base) and base == env_base
+    is_allowed_host = u.hostname.lower() in ALLOWED_HOSTS and u.port in (None, 443)
+    if not is_env_base and not is_allowed_host:
+        raise ValueError("API base URL must use an allow-listed ClipRelay host or match CLIPRELAY_BASE_URL.")
     key = api_key.strip()
     if not key and base != trusted:
         raise ValueError("Set CLIPRELAY_BASE_URL to authorize this endpoint for your environment key.")
@@ -54,13 +67,21 @@ def api(connection, path, method="POST", timeout=600, **kwargs):
 def download(base, url, output):
     if not isinstance(url, str) or not url.strip():
         raise RuntimeError("Missing media URL.")
+    base_parts = urlsplit(base)
+    allowed_hosts = ALLOWED_HOSTS | ({base_parts.hostname.lower()} if base_parts.hostname else set())
     url = urljoin(base + "/", url)
-    if urlsplit(url).scheme != "https":
-        raise RuntimeError("Expected an HTTPS media URL.")
-    # Signed links require no API key.
+    u = urlsplit(url)
+    host = (u.hostname or "").lower()
+    allowed_port = u.port in (None, 443) or (
+        base_parts.hostname and host == base_parts.hostname.lower() and u.port == base_parts.port
+    )
+    if u.scheme != "https" or not host or u.username or u.password or host not in allowed_hosts or not allowed_port:
+        raise RuntimeError("Media URL host is not allow-listed.")
+    # Signed links require no API key; redirects are disabled to prevent SSRF hops.
     try:
-        with requests.get(url, stream=True, timeout=(15, 120)) as r:
-            r.raise_for_status()
+        with requests.get(url, stream=True, timeout=(15, 120), allow_redirects=False) as r:
+            if not 200 <= r.status_code < 300:
+                raise RuntimeError("Media download failed. Check the result in ClipRelay history.")
             for chunk in r.iter_content(1024 * 1024):
                 output.write(chunk)
     except requests.RequestException:
@@ -75,7 +96,7 @@ def string(default="", **kwargs):
 def inputs(required, **optional):
     return {"required": required, "optional": dict(
         api_key=string(tooltip="Saved in workflows. Prefer CLIPRELAY_API_KEY."),
-        base_url=string(tooltip="Blank uses CLIPRELAY_BASE_URL or " + DEFAULT), **optional)}
+        base_url=string(tooltip="Blank uses CLIPRELAY_BASE_URL or " + DEFAULT + " (allow-listed hosts only)"), **optional)}
 
 
 def clean(text):

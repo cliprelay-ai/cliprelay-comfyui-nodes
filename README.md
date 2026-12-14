@@ -34,7 +34,7 @@ export CLIPRELAY_API_KEY
 
 也可在节点的 `api_key` 填入以 `sk-` 开头的密钥，优先于环境变量。**输入框内容可能以明文写入工作流、历史和图片元数据。分享前检查文件，已泄露的密钥应立即撤销。** 仅运行可信工作流。
 
-`base_url` 留空时读取 `CLIPRELAY_BASE_URL`，默认使用 `https://cliprelayai.com/v1`。覆盖地址必须使用 HTTPS 并包含 API 前缀。使用环境变量密钥时，自定义地址必须在启动环境中通过 `CLIPRELAY_BASE_URL` 明确授权，防止导入的工作流把密钥发送到陌生站点。
+`base_url` 留空时读取 `CLIPRELAY_BASE_URL`，默认使用 `https://cliprelayai.com/v1`。出于安全限制（防止分享的工作流发起 SSRF 或把本地 `first_frame` 图片上传到任意地址），`base_url` 与媒体下载链接均只允许官方白名单域名（`cliprelayai.com` / `www.cliprelayai.com` / `api.cliprelayai.com`）或启动环境中通过 `CLIPRELAY_BASE_URL` 明确授权的 HTTPS 地址，且媒体下载强制禁用重定向。
 
 ## 导入工作流
 
