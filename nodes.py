@@ -17,6 +17,7 @@ ALLOWED_HOSTS = frozenset({"cliprelayai.com", "www.cliprelayai.com", "api.clipre
 VIDEO = {
     "seedance-2.5": (4, 30, ("480p", "720p", "1080p", "4k")),
     "happywan": (2, 45, ("480p", "720p", "1080p")),
+    "kling-4.5-preview": (4, 45, ("480p", "1080p")),
     "kling-4.0": (3, 15, ("720p", "1080p")),
     "wan-3.0": (2, 30, ("480p", "720p", "1080p")),
 }

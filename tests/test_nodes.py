@@ -183,6 +183,16 @@ class Nodes(unittest.TestCase):
             n.ClipRelayVideoGenerate().generate("happywan", "too long", "16:9", "720p", 46)
         with self.assertRaises(ValueError):
             n.ClipRelayVideoGenerate().generate("happywan", "4k unsupported", "16:9", "4k", 10)
+        # kling-4.5-preview: 4-45s, 480p draft / 1080p only
+        self.assertIn("kling-4.5-preview", video_inputs["model"][0])
+        self.api.side_effect = [
+            response(dict(task_id="k45", status="completed", video_url="/v1/videos/k45/content")),
+        ]
+        self.get.return_value = response(MP4)
+        path45, _ = n.ClipRelayVideoGenerate().generate("kling-4.5-preview", "cinematic shot", "16:9", "480p", 45)
+        self.assertEqual(Path(path45).read_bytes(), MP4)
+        with self.assertRaises(ValueError):
+            n.ClipRelayVideoGenerate().generate("kling-4.5-preview", "720p unsupported", "16:9", "720p", 5)
 
     def test_base_url_allowlist_and_upload_protection(self):
         # Workflow-chosen non-allowlisted base_url must be rejected even with an inline api_key,
